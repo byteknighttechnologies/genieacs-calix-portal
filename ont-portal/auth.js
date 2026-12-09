@@ -32,7 +32,7 @@ function loadUsers() {
 function saveUsers(users) {
   const dir = path.dirname(USERS_FILE);
   if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
-  const tmpFile = `${USERS_FILE}.tmp`;
+  const tmpFile = `${USERS_FILE}.${process.pid}.${crypto.randomBytes(4).toString("hex")}.tmp`;
   fs.writeFileSync(tmpFile, JSON.stringify({ users }, null, 2), { mode: 0o600 });
   fs.renameSync(tmpFile, USERS_FILE);
 }
