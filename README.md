@@ -30,7 +30,6 @@ The stack runs three isolated Docker containers over a dedicated bridge network 
 ## Prerequisites
 
 * **Docker Engine** (`v20.10+`) and **Docker Compose V2** (`docker compose`)
-* **Git** (with SSH access to `byteknighttechnologies/genieacs-calix-portal`)
 * Network reachability from your CPE/ONT management subnet to host ports `7547` (CWMP) and `7567` (File Server), and operator access to port `3131`.
 
 ---
