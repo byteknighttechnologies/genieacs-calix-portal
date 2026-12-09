@@ -40,12 +40,16 @@ services:
     working_dir: /app
     volumes:
       - ./ont-portal/server.js:/app/server.js:ro
+      - ./ont-portal/auth.js:/app/auth.js:ro
+      - ./ont-portal/data:/app/data
     command: node server.js
     ports:
       - "3131:3001"
     environment:
       - GENIEACS_NBI_URL=http://genieacs:7557
       - PORT=3001
+      - USERS_FILE=/app/data/users.json
+      - PORTAL_ADMIN_PASS=${PORTAL_ADMIN_PASS:-changeme123}
     depends_on:
       - genieacs
     networks:

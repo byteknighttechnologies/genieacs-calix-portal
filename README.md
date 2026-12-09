@@ -219,3 +219,10 @@ Because `./ont-portal/server.js` is bind-mounted read-only into the container, r
 * **Isolate Management Ports:** Restrict access to ports `3131` (ONT Portal), `3030` (GenieACS UI), and `7557` (NBI) to your internal operations VPN or dedicated management VLAN. Never expose port `7557` or `3131` to the public internet.
 * **Keep `.env` Local:** Never commit `.env`, `mongo-data/`, or `genieacs-data/` to version control.
 * **Reverse Proxy / TLS:** For HTTPS operator access, terminate TLS in front of `127.0.0.1:3131` using Nginx or Caddy.
+
+---
+
+## Authentication & Password Recovery
+
+* **Calix ONT Portal (`:3131`):** Default `admin` / `changeme123` (or `PORTAL_ADMIN_PASS` in `.env`), stored in `ont-portal/data/users.json` (gitignored). Manage users and passwords via the **Users** button in the top bar. To reset all portal users: `sudo rm -f ont-portal/data/users.json && sudo docker compose up -d --no-deps --force-recreate ont-portal`.
+* **GenieACS UI (`:3030`):** Default `admin` / `admin` on an empty database, stored in MongoDB (`genieacs.users`). To reset GenieACS UI login: run `db.users.deleteMany({});` in MongoDB, open `http://<server-ip>:3030` in a Private/Incognito window (or clear `:3030` cookies), sign in with `admin` / `admin`, and set a new password under **Admin -> Users**.

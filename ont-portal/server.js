@@ -1,6 +1,7 @@
 const http = require('http');
 const https = require('https');
 const url = require('url');
+const { handleAuth, enhancePortalHtml } = require('./auth');
 
 const GENIEACS_NBI_URL = process.env.GENIEACS_NBI_URL || 'http://genieacs:7557';
 const PORT = process.env.PORT || 3001;
@@ -986,10 +987,12 @@ const HTML_PORTAL = `<!DOCTYPE html>
 
 const server = http.createServer((req, res) => {
   const parsed = url.parse(req.url, true);
+  const session = handleAuth(req, res, parsed);
+  if (!session) return;
 
   if (req.method === 'GET' && parsed.pathname === '/') {
     res.writeHead(200, { 'Content-Type': 'text/html' });
-    return res.end(HTML_PORTAL);
+    return res.end(enhancePortalHtml(HTML_PORTAL));
   }
 
   if (req.method === 'GET' && parsed.pathname === '/api/device-info') {

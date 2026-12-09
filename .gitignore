@@ -4,3 +4,4 @@ genieacs-data/
 node_modules/
 *.log
 .DS_Store
+ont-portal/data/
