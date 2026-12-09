@@ -75,7 +75,7 @@ const HTML_LOGIN = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Sign In - Calix 844G Operations Portal</title>
+  <title>Sign In - ONT Portal</title>
   <style>
     :root[data-theme="dark"] { --primary:#3b82f6; --primary-hover:#2563eb; --bg:#0f172a; --card-bg:#1e293b; --card-border:#334155; --text:#f8fafc; --text-muted:#94a3b8; --input-bg:#0f172a; }
     :root[data-theme="light"] { --primary:#2563eb; --primary-hover:#1d4ed8; --bg:#f1f5f9; --card-bg:#ffffff; --card-border:#cbd5e1; --text:#0f172a; --text-muted:#64748b; --input-bg:#ffffff; }
@@ -94,7 +94,7 @@ const HTML_LOGIN = `<!DOCTYPE html>
 </head>
 <body>
   <div class="login-card">
-    <h1>Calix 844G Portal</h1>
+    <h1>ONT Portal</h1>
     <p>Sign in with your operator credentials</p>
     <form onsubmit="handleLogin(event)">
       <label>Username</label>

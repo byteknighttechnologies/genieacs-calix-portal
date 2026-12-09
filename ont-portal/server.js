@@ -240,7 +240,7 @@ const HTML_PORTAL = `<!DOCTYPE html>
 <div class="container">
   <div class="header">
     <div class="header-left">
-      <h1>Calix 844G Operations Portal</h1>
+      <h1>ONT Portal</h1>
       <small style="color:var(--text-muted)">Carrier Class ONT Management & Maintenance</small>
     </div>
     <div class="header-actions">
