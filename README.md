@@ -1,4 +1,4 @@
-# GenieACS Calix ONT Operational Portal
+# GenieACS ONT Portal
 
 A lightweight, containerized web portal and Node.js NBI wrapper for managing Calix 844G ONTs via GenieACS (TR-069 / CWMP). Built on top of MongoDB and GenieACS, this stack gives technicians and network operators a single-pane interface to inspect ONT telemetry, configure dual-band Wi-Fi, grant time-boxed remote GUI access, trigger reboots, and test experimental WAN mode/VLAN changes without direct ACS database access.
 
@@ -71,7 +71,7 @@ Edit `.env` with your environment settings:
 
 ### 4. Access the Interfaces
 
-* **Calix ONT Operational Portal:** `http://<server-ip>:3131`
+* **ONT Portal:** `http://<server-ip>:3131`
 * **GenieACS Native Admin UI:** `http://<server-ip>:3030`
 * **CWMP Inform Endpoint (for ONT ACS URL):** `http://<server-ip>:7547`
 
@@ -224,5 +224,5 @@ Because `./ont-portal/server.js` is bind-mounted read-only into the container, r
 
 ## Authentication & Password Recovery
 
-* **Calix ONT Portal (`:3131`):** Default `admin` / `changeme123` (or `PORTAL_ADMIN_PASS` in `.env`), stored in `ont-portal/data/users.json` (gitignored). Manage users and passwords via the **Users** button in the top bar. To reset all portal users: `sudo rm -f ont-portal/data/users.json && sudo docker compose up -d --no-deps --force-recreate ont-portal`.
+* **ONT Portal (`:3131`):** Default `admin` / `changeme123` (or `PORTAL_ADMIN_PASS` in `.env`), stored in `ont-portal/data/users.json` (gitignored). Manage users and passwords via the **Users** button in the top bar. To reset all portal users: `sudo rm -f ont-portal/data/users.json && sudo docker compose up -d --no-deps --force-recreate ont-portal`.
 * **GenieACS UI (`:3030`):** Default `admin` / `admin` on an empty database, stored in MongoDB (`genieacs.users`). To reset GenieACS UI login: run `db.users.deleteMany({});` in MongoDB, open `http://<server-ip>:3030` in a Private/Incognito window (or clear `:3030` cookies), sign in with `admin` / `admin`, and set a new password under **Admin -> Users**.
