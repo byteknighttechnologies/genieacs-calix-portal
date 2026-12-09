@@ -1,0 +1,57 @@
+services:
+  mongodb:
+    image: mongo:4.4
+    container_name: genieacs-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: "${MONGO_INITDB_ROOT_USERNAME}"
+      MONGO_INITDB_ROOT_PASSWORD: "${MONGO_INITDB_ROOT_PASSWORD}"
+      MONGO_INITDB_DATABASE: "${MONGO_DB}"
+    volumes:
+      - ./mongo-data:/data/db
+    networks:
+      - genieacs-net
+
+  genieacs:
+    image: drumsergio/genieacs:latest
+    container_name: genieacs
+    restart: unless-stopped
+    environment:
+      GENIEACS_MONGODB_CONNECTION_URL: "mongodb://${MONGO_INITDB_ROOT_USERNAME}:${MONGO_INITDB_ROOT_PASSWORD}@mongodb:27017/${MONGO_DB}?authSource=admin"
+      GENIEACS_JWT_SECRET: "${GENIEACS_JWT_SECRET}"
+      GENIEACS_UI_JWT_SECRET: "${GENIEACS_JWT_SECRET}"
+      UI_JWT_SECRET: "${GENIEACS_JWT_SECRET}"
+    ports:
+      - "${GENIEACS_UI_PORT:-3030}:3000"
+      - "${GENIEACS_CWMP_PORT:-7547}:7547"
+      - "${GENIEACS_NBI_PORT:-7557}:7557"
+      - "${GENIEACS_FS_PORT:-7567}:7567"
+    volumes:
+      - ./genieacs-data:/var/lib/genieacs
+    depends_on:
+      - mongodb
+    networks:
+      - genieacs-net
+
+  ont-portal:
+    image: node:18-alpine
+    container_name: ont-portal
+    restart: unless-stopped
+    working_dir: /app
+    volumes:
+      - ./ont-portal/server.js:/app/server.js:ro
+    command: node server.js
+    ports:
+      - "3131:3001"
+    environment:
+      - GENIEACS_NBI_URL=http://genieacs:7557
+      - PORT=3001
+    depends_on:
+      - genieacs
+    networks:
+      - genieacs-net
+
+networks:
+  genieacs-net:
+    name: genieacs-docker_genieacs-net
+    driver: bridge

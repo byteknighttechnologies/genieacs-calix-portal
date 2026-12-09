@@ -1,0 +1,6 @@
+.env
+mongo-data/
+genieacs-data/
+node_modules/
+*.log
+.DS_Store
