@@ -1,12 +1,23 @@
 # GenieACS Calix ONT Operational Portal
 
-A lightweight, containerized web portal and Node.js NBI wrapper for managing Calix 844G ONTs via GenieACS (TR-069 / CWMP). Built on top of MongoDB and GenieACS, this stack provides technicians and network operators with a clean interface to inspect ONT status, configure Wi-Fi SSIDs/passphrases, manage remote access firewall rules, and trigger device diagnostics without direct ACS database access.
+A lightweight, containerized web portal and Node.js NBI wrapper for managing Calix 844G ONTs via GenieACS (TR-069 / CWMP). Built on top of MongoDB and GenieACS, this stack gives technicians and network operators a single-pane interface to inspect ONT telemetry, configure dual-band Wi-Fi, grant time-boxed remote GUI access, trigger reboots, and test experimental WAN mode/VLAN changes without direct ACS database access.
 
 ---
 
-## Architecture Overview
+## Architecture & Request Flow
 
 The stack runs three isolated Docker containers over a dedicated bridge network (`genieacs-docker_genieacs-net`):
+
+    [Operator Browser]
+           |  HTTP :3131
+           v
+    [ont-portal (Node.js)]  ---> In-memory auto-revoke timers (activeRemoteSessions)
+           |  REST NBI :7557 (?connection_request)
+           v
+    [genieacs (ACS Engine)] <---> [genieacs-mongo (MongoDB :27017)]
+           |  TR-069 / CWMP :7547 (Connection Request + Inform)
+           v
+    [Calix 844G ONT]
 
 | Service | Container Name | Image | Exposed Ports | Role |
 | :--- | :--- | :--- | :--- | :--- |
@@ -73,25 +84,114 @@ Edit `.env` with your environment settings:
     ├── .env.example             # Sanitized environment template
     ├── .env                     # Local secrets & port bindings (gitignored)
     ├── .gitignore               # Excludes .env, live database volumes, and logs
-    ├── README.md                # Setup, operations, and maintenance guide
+    ├── README.md                # Setup, architecture, API reference, and operations guide
     ├── ont-portal/
-    │   └── server.js            # Node.js NBI proxy and embedded web frontend
+    │   └── server.js            # Node.js NBI proxy, timer manager, and embedded web frontend
     ├── genieacs-data/           # Persistent GenieACS runtime files (auto-created, gitignored)
     └── mongo-data/              # Persistent MongoDB database files (auto-created, gitignored)
 
 ---
 
-## Day-2 Operations & Maintenance
+## Calix 844G TR-098 & Vendor Data Model Notes
 
-### Updating from GitHub
+Calix 844G firmware requires both standard TR-098 parameters and Calix OUI (`X_000631_*`) vendor extensions to be updated together so changes apply cleanly across firmware revisions:
+
+* **Remote Web GUI Firewall:** Opening remote access sets `InternetGatewayDevice.UserInterface.RemoteAccess.Enable` (port `8443`) alongside `InternetGatewayDevice.X_000631_Device.Firewall.RemoteAccess.HTTPEnable` and `HTTPSEnable`.
+* **Dual-Band Radio Mapping:** 2.4 GHz maps to `WLANConfiguration.1` and 5 GHz maps to `WLANConfiguration.9`.
+* **Wi-Fi Passphrase Compatibility:** Depending on firmware version and security mode (`BeaconType`), Calix ONTs read passphrases from different nodes. `/api/advanced-wifi` writes the passphrase to all three parameters atomically:
+  * `WLANConfiguration.{1|9}.KeyPassphrase`
+  * `WLANConfiguration.{1|9}.PreSharedKey.1.KeyPassphrase`
+  * `WLANConfiguration.{1|9}.PreSharedKey.1.X_000631_KeyPassphrase`
+* **Dynamic WAN Discovery (Experimental):** On device lookup, the frontend scans `InternetGatewayDevice.WANDevice.*.WANConnectionDevice.*` to detect the active `WANIPConnection` or `WANPPPConnection` path before applying bridge/routed or VLAN (`X_000631_VlanMuxID`) changes.
+
+---
+
+## Portal API Reference
+
+`ont-portal/server.js` proxies operator actions to the GenieACS Northbound Interface (`http://genieacs:7557`), appending `?connection_request` to trigger immediate CWMP sessions on the ONT.
+
+| Method | Endpoint | Status | GenieACS NBI Action | Purpose |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/` | Stable | None | Serves the embedded single-page technician UI |
+| `GET` | `/api/device-info` | Stable | `GET /devices/?query=...` | Fetches firmware, WAN path/mask, and 2.4/5 GHz WLAN state |
+| `GET` | `/api/remote-access-status` | Stable | `GET /devices/?query=...` | Returns active remote access state and remaining countdown |
+| `POST` | `/api/enable-temp-remote-access` | Stable | `setParameterValues` | Enables port `8443` GUI access and starts auto-revoke timer |
+| `POST` | `/api/revoke-remote-access` | Stable | `setParameterValues` | Immediately closes port `8443` GUI access and clears timer |
+| `POST` | `/api/advanced-wifi` | Stable | `setParameterValues` | Updates 2.4 GHz & 5 GHz SSIDs, security, bandwidth, channel, and passwords |
+| `POST` | `/api/reboot` | Stable | `reboot` | Dispatches an immediate CWMP reboot task |
+| `POST` | `/api/configure-wan-mode` | **Experimental** | `setParameterValues` | Sets `IP_Routed` / `IP_Bridged`, NAT, and `X_000631_VlanMuxID` (partial support) |
+
+### POST Request Payloads
+
+All `POST` endpoints expect `Content-Type: application/json` and return `{ "ok": true }` on success or HTTP `400`/`500` with `{ "error": "..." }` on failure.
+
+#### 1. Enable Temporary Remote Access (`POST /api/enable-temp-remote-access`)
+
+    {
+      "deviceId": "000631-ONT-CXNK00000001",
+      "durationSeconds": 3600
+    }
+
+* `durationSeconds` is optional and defaults to `3600` (1 hour).
+
+#### 2. Revoke Remote Access (`POST /api/revoke-remote-access`)
+
+    {
+      "deviceId": "000631-ONT-CXNK00000001"
+    }
+
+#### 3. Configure Dual-Band Wi-Fi (`POST /api/advanced-wifi`)
+
+    {
+      "deviceId": "000631-ONT-CXNK00000001",
+      "w1": {
+        "ssid": "Customer_WiFi_2G",
+        "bcast": true,
+        "security": "11i",
+        "bw": "20MHz",
+        "channel": 0,
+        "pw": "ChangeMePassphrase123"
+      },
+      "w9": {
+        "ssid": "Customer_WiFi_5G",
+        "bcast": true,
+        "security": "11i",
+        "bw": "80MHz",
+        "channel": 0,
+        "pw": "ChangeMePassphrase123"
+      }
+    }
+
+* Setting `channel` to `0` enables `AutoChannelEnable = true`; specifying a channel number disables auto-channel and pins that channel.
+
+#### 4. Reboot ONT (`POST /api/reboot`)
+
+    {
+      "deviceId": "000631-ONT-CXNK00000001"
+    }
+
+#### 5. Configure WAN Mode & VLAN (`POST /api/configure-wan-mode`) — **[EXPERIMENTAL]**
+
+> **Warning:** WAN Service Mode & VLAN Configuration is experimental and not 100% functional across all Calix 844G provisioning states. Always verify connectivity and ONT WAN interface bindings after invoking this endpoint.
+
+    {
+      "deviceId": "000631-ONT-CXNK00000001",
+      "wanPath": "InternetGatewayDevice.WANDevice.1.WANConnectionDevice.1.WANIPConnection.1",
+      "connectionType": "IP_Routed",
+      "vlanId": 100
+    }
+
+* `"IP_Bridged"` sets `NATEnabled = false`; any other mode enables NAT and sets `AddressingType = "DHCP"`.
+* Setting `vlanId` to `0` (or omitting it) disables VLAN tagging (`X_000631_VlanMuxEnable = false`, `X_000631_VlanMuxID = -1`).
+
+---
+
+## Day-2 Operations & Troubleshooting
+
+### Updating & Restarting Only the Portal
+Because `./ont-portal/server.js` is bind-mounted read-only into the container, restart just `ont-portal` after updates so active TR-069 CWMP sessions and MongoDB remain uninterrupted:
 
     git pull origin main
-    docker compose up -d --no-deps ont-portal
-
-### Restarting Only the Web Portal
-
-Because `./ont-portal/server.js` is bind-mounted read-only into the container, restart just `ont-portal` after code edits to avoid interrupting active TR-069 CWMP sessions:
-
     docker compose restart ont-portal
 
 ### Viewing Logs
@@ -105,10 +205,16 @@ Because `./ont-portal/server.js` is bind-mounted read-only into the container, r
     sudo tar -czf genieacs-backup-$(date +%F).tar.gz mongo-data genieacs-data .env
     docker compose start
 
+### Operational Caveats & Troubleshooting
+
+* **Experimental WAN Mode & VLAN Switching:** `POST /api/configure-wan-mode` is experimental and may fail or partially apply depending on pre-existing Layer-2/VLAN bridge bindings on the ONT. Additionally, switching a WAN connection to `IP_Bridged` on an interface that carries TR-069 management traffic can sever ACS connectivity until re-provisioned via OLT/OMCI or local GUI.
+* **Container Restart Clears Active Remote-Access Timers:** `activeRemoteSessions` is stored in memory inside `ont-portal`. If you restart `ont-portal` while a 1-hour remote access window is open, the auto-revoke timer resets; click **Revoke Remote Access** in the UI (or `POST /api/revoke-remote-access`) to close port `8443` manually.
+* **Changes Queued Instead of Immediate:** All NBI requests use `?connection_request`. If the ONT's WAN IP is unreachable from the ACS (e.g., CGNAT or upstream firewall blocking CWMP connection requests), GenieACS returns HTTP `202` and applies the task on the ONT's next periodic inform interval.
+
 ---
 
 ## Security & Network Hardening
 
-* **Isolate Management Ports:** Restrict access to ports `3131` (ONT Portal), `3030` (GenieACS UI), and `7557` (NBI) to your internal operations VPN or management VLAN. Do **not** expose port `7557` or `3131` directly to the public internet.
+* **Isolate Management Ports:** Restrict access to ports `3131` (ONT Portal), `3030` (GenieACS UI), and `7557` (NBI) to your internal operations VPN or management VLAN. Never expose port `7557` or `3131` to the public internet.
 * **Keep `.env` Local:** Never commit `.env`, `mongo-data/`, or `genieacs-data/` to version control.
-* **Reverse Proxy / TLS:** For HTTPS operator access, place Nginx or Caddy in front of `127.0.0.1:3131` with internal TLS certificates.
+* **Reverse Proxy / TLS:** For HTTPS operator access, terminate TLS in front of `127.0.0.1:3131` using Nginx or Caddy.
