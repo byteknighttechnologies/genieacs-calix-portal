@@ -207,6 +207,7 @@ Because `./ont-portal/server.js` is bind-mounted read-only into the container, r
 
 ### Operational Caveats & Troubleshooting
 
+* **Use a Dedicated Management VLAN in Production:** For production deployments, isolate all TR-069 / CWMP (`7547`), File Server (`7567`), and temporary ONT remote GUI (`8443`) traffic onto a dedicated, out-of-band management VLAN rather than the subscriber data VLAN. Separating management traffic prevents subscriber router changes or `IP_Bridged` mode switches from severing ACS connectivity, avoids CGNAT issues on CWMP connection requests, and keeps management interfaces unreachable from customer LANs.
 * **Experimental WAN Mode & VLAN Switching:** `POST /api/configure-wan-mode` is experimental and may fail or partially apply depending on pre-existing Layer-2/VLAN bridge bindings on the ONT. Additionally, switching a WAN connection to `IP_Bridged` on an interface that carries TR-069 management traffic can sever ACS connectivity until re-provisioned via OLT/OMCI or local GUI.
 * **Container Restart Clears Active Remote-Access Timers:** `activeRemoteSessions` is stored in memory inside `ont-portal`. If you restart `ont-portal` while a 1-hour remote access window is open, the auto-revoke timer resets; click **Revoke Remote Access** in the UI (or `POST /api/revoke-remote-access`) to close port `8443` manually.
 * **Changes Queued Instead of Immediate:** All NBI requests use `?connection_request`. If the ONT's WAN IP is unreachable from the ACS (e.g., CGNAT or upstream firewall blocking CWMP connection requests), GenieACS returns HTTP `202` and applies the task on the ONT's next periodic inform interval.
@@ -215,6 +216,6 @@ Because `./ont-portal/server.js` is bind-mounted read-only into the container, r
 
 ## Security & Network Hardening
 
-* **Isolate Management Ports:** Restrict access to ports `3131` (ONT Portal), `3030` (GenieACS UI), and `7557` (NBI) to your internal operations VPN or management VLAN. Never expose port `7557` or `3131` to the public internet.
+* **Isolate Management Ports:** Restrict access to ports `3131` (ONT Portal), `3030` (GenieACS UI), and `7557` (NBI) to your internal operations VPN or dedicated management VLAN. Never expose port `7557` or `3131` to the public internet.
 * **Keep `.env` Local:** Never commit `.env`, `mongo-data/`, or `genieacs-data/` to version control.
 * **Reverse Proxy / TLS:** For HTTPS operator access, terminate TLS in front of `127.0.0.1:3131` using Nginx or Caddy.
